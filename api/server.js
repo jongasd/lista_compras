@@ -7,9 +7,7 @@ const path = require("path");
 const PORT = process.env.PORT || 3000;
 // URL(s) do front permitidas, separadas por vírgula. Ex.: ALLOWED_ORIGIN=https://minha-lista.exemplo.com
 // Sem a variável, aceita qualquer origem ("*").
-const ALLOWED = (process.env.ALLOWED_ORIGIN || "*")
-  .split(",")
-  .map((s) => s.trim());
+const ALLOWED ="https://listacomprasja-web.vercel.app"
 // Em hosts com disco efêmero, aponte para um volume persistente: DATA_FILE=/data/items.json
 const DB = process.env.DATA_FILE || path.join(__dirname, "items.json");
 const STATIC = {
