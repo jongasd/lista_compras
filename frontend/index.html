@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lista de compras</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <div class="top">
+        <h1>Lista de compras</h1>
+        <span class="mode" id="mode">Só neste aparelho</span>
+      </div>
+
+      <section class="summary" aria-live="polite">
+        <div>
+          <small>Total da lista</small
+          ><span class="big" id="total">R$ 0,00</span>
+        </div>
+        <div>
+          <small>Já comprado</small><span class="num" id="bought">R$ 0,00</span>
+        </div>
+        <div>
+          <small>Falta comprar</small><span class="num" id="left">R$ 0,00</span>
+        </div>
+        <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+      </section>
+
+      <form id="f" autocomplete="off">
+        <label
+          >Produto<input id="name" required placeholder="Ex.: Arroz 5 kg"
+        /></label>
+        <label
+          >Quantidade<input id="qty" inputmode="decimal" value="1" required
+        /></label>
+        <label
+          >Preço unitário<input
+            id="price"
+            inputmode="decimal"
+            placeholder="0,00"
+            required
+        /></label>
+        <button class="add" id="btn" type="submit">Adicionar</button>
+      </form>
+      <p class="err" id="err" role="alert"></p>
+
+      <h2 id="h-todo">Não comprados</h2>
+      <ul id="todo"></ul>
+      <h2 id="h-done">Comprados</h2>
+      <ul id="done"></ul>
+
+      <div class="tools">
+        <button type="button" class="share" id="share">
+          Compartilhar lista
+        </button>
+        <button type="button" id="clearDone">Remover comprados</button>
+        <button type="button" id="clearAll">Limpar lista</button>
+      </div>
+
+      <div class="box" id="box" hidden>
+        <label for="sharetxt">Copie o texto e envie por onde preferir</label>
+        <textarea id="sharetxt" rows="9" readonly></textarea>
+        <div class="row">
+          <button type="button" class="primary" id="copybtn">
+            Copiar texto
+          </button>
+          <button type="button" class="sec" id="closebox">Fechar</button>
+        </div>
+      </div>
+
+      <div class="imp" id="imp" hidden>
+        <span id="imptxt"></span>
+        <button type="button" class="primary" id="impbtn">
+          Enviar para a lista compartilhada
+        </button>
+      </div>
+
+      <p class="note" id="note" hidden>
+        Lista compartilhada: quem abrir este endereço vê e edita os mesmos itens
+        em tempo real.
+      </p>
+    </main>
+
+    <script src="config.js"></script>
+    <script src="api.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
