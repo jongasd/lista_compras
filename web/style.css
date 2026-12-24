@@ -264,6 +264,41 @@ li.done .detail {
   border-radius: 12px;
   background: none;
 }
+.history-day {
+  margin-top: 16px;
+}
+.history-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 2px 7px;
+}
+.history-heading h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.history-heading strong,
+.history-subtotal {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.history-day ul {
+  margin-top: 6px;
+}
+.history-row {
+  grid-template-columns: 1fr auto;
+  background: none;
+  border-color: transparent;
+  border-radius: 6px;
+  padding: 7px 2px;
+}
+.history-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
 .tools {
   margin-top: 22px;
   display: flex;

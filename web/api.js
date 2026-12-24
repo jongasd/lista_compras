@@ -13,13 +13,17 @@
   "use strict";
 
   var LOCAL_KEY = "lista-compras-v1";
+  var LOCAL_HISTORY_KEY = "lista-compras-history-v1";
   var BASE = String(
     (global.APP_CONFIG && global.APP_CONFIG.API_URL) || "",
   ).replace(/\/+$/, "");
   var items = []; // lista exibida (compartilhada ou local)
+  var historyItems = [];
   var localItems = []; // itens salvos só neste aparelho
   var backend = "local";
+  var retryTimer = null;
   var col = null; // coleção do banco Claude
+  var colHistory = null;
   var handlers = {
     change: function () {},
     status: function () {},
@@ -35,6 +39,11 @@
       return (a.ts || 0) - (b.ts || 0);
     });
   }
+  function sortHistory(list) {
+    return list.slice().sort(function (a, b) {
+      return new Date(b.purchasedAt) - new Date(a.purchasedAt);
+    });
+  }
   function clean(o) {
     return {
       id: o.id,
@@ -45,6 +54,16 @@
       ts: Number(o.ts) || 0,
     };
   }
+  function cleanHistory(o) {
+    return {
+      id: o.id,
+      sourceItemId: o.sourceItemId,
+      name: String(o.name || ""),
+      qty: Number(o.qty) || 0,
+      price: Number(o.price) || 0,
+      purchasedAt: String(o.purchasedAt || ""),
+    };
+  }
   function isShared() {
     return backend !== "local";
   }
@@ -53,7 +72,7 @@
       shared: isShared(),
       backend: backend,
       localCount: localItems.length,
-    });
+    }, historyItems);
   }
   function fail(e) {
     var readOnly = e && e.code === "invalid_argument";
@@ -75,10 +94,16 @@
     } catch (e) {
       localItems = [];
     }
+    try {
+      historyItems = JSON.parse(localStorage.getItem(LOCAL_HISTORY_KEY)) || [];
+    } catch (e) {
+      historyItems = [];
+    }
   }
   function saveLocal() {
     try {
       localStorage.setItem(LOCAL_KEY, JSON.stringify(localItems));
+      localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(historyItems));
     } catch (e) {}
   }
 
@@ -90,6 +115,7 @@
       .then(function (db) {
         if (!db) return false;
         col = db.collection("items");
+        colHistory = db.collection("purchase_history");
         col.onSnapshot(
           function (snap) {
             backend = "claude";
@@ -101,6 +127,21 @@
               }),
             );
             handlers.status("live");
+            emit();
+          },
+          function () {
+            handlers.status("lost");
+          },
+        );
+        colHistory.onSnapshot(
+          function (snap) {
+            historyItems = sortHistory(
+              snap.docs.map(function (d) {
+                var o = d.data() || {};
+                o.id = d.id;
+                return cleanHistory(o);
+              }),
+            );
             emit();
           },
           function () {
@@ -128,11 +169,18 @@
   function connectHttp() {
     if (!global.EventSource || (!BASE && !/^https?:$/.test(location.protocol)))
       return Promise.resolve(false);
-    return http("GET", "/api/items")
-      .then(function (list) {
+    return Promise.all([
+      http("GET", "/api/items"),
+      http("GET", "/api/history"),
+    ])
+      .then(function (result) {
+        var list = result[0];
         if (!Array.isArray(list)) return false;
         backend = "http";
         items = sortItems(list.map(clean));
+        historyItems = Array.isArray(result[1])
+          ? sortHistory(result[1].map(cleanHistory))
+          : [];
         var es = new EventSource(BASE + "/api/events");
         es.onmessage = function (ev) {
           try {
@@ -143,6 +191,16 @@
           handlers.status("live");
           emit();
         };
+        es.addEventListener("history", function (ev) {
+          try {
+            historyItems = sortHistory(
+              JSON.parse(ev.data).map(cleanHistory),
+            );
+          } catch (e) {
+            return;
+          }
+          emit();
+        });
         es.onerror = function () {
           handlers.status("lost");
         }; // EventSource reconecta sozinho
@@ -152,6 +210,28 @@
       .catch(function () {
         return false;
       });
+  }
+
+  function retryHttp() {
+    if (
+      retryTimer ||
+      !global.EventSource ||
+      (!BASE && !/^https?:$/.test(location.protocol))
+    )
+      return;
+    retryTimer = setInterval(function () {
+      if (backend !== "local") {
+        clearInterval(retryTimer);
+        retryTimer = null;
+        return;
+      }
+      connectHttp().then(function (ok) {
+        if (!ok) return;
+        clearInterval(retryTimer);
+        retryTimer = null;
+        emit();
+      });
+    }, 15000);
   }
 
   /* ---------- operações públicas ---------- */
@@ -224,6 +304,48 @@
     return guard(p);
   }
 
+  function archiveDone(list) {
+    var selected = list.filter(function (item) {
+      return item.done;
+    });
+    if (!selected.length) return Promise.resolve();
+    var now = Date.now();
+    var archived = selected.map(function (item, index) {
+      return {
+        id: newId(),
+        sourceItemId: item.id,
+        name: item.name,
+        qty: item.qty,
+        price: item.price,
+        purchasedAt: new Date(now + index).toISOString(),
+      };
+    });
+    var ids = selected.map(function (item) {
+      return item.id;
+    });
+    if (backend === "http")
+      return guard(http("POST", "/api/items/archive", { ids: ids }));
+    if (backend === "claude") {
+      var p = Promise.resolve();
+      archived.forEach(function (entry, index) {
+        p = p.then(function () {
+          return colHistory.doc(entry.id).set(entry);
+        }).then(function () {
+          return col.doc(ids[index]).delete();
+        });
+      });
+      return guard(p);
+    }
+    historyItems = sortHistory(historyItems.concat(archived));
+    localItems = localItems.filter(function (item) {
+      return ids.indexOf(item.id) < 0;
+    });
+    items = localItems;
+    saveLocal();
+    emit();
+    return Promise.resolve();
+  }
+
   /* Envia os itens salvos só neste aparelho para a lista compartilhada */
   function importLocal() {
     if (!isShared() || !localItems.length) return Promise.resolve();
@@ -260,7 +382,17 @@
     emit();
     return connectClaude()
       .then(function (ok) {
-        return ok || connectHttp();
+        if (ok) return true;
+        return connectHttp().then(function (connected) {
+          if (!connected) {
+            handlers.status("local");
+            handlers.error(
+              "API indisponível. Esta lista fica só neste aparelho até a conexão voltar.",
+            );
+            retryHttp();
+          }
+          return connected;
+        });
       })
       .then(function () {
         emit();
@@ -274,6 +406,7 @@
     update: update,
     remove: remove,
     removeMany: removeMany,
+    archiveDone: archiveDone,
     importLocal: importLocal,
     isShared: isShared,
   };

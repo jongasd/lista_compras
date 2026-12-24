@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   var items = [],
+    history = [],
     state = { shared: false, localCount: 0 };
   var editId = null,
     armed = false;
@@ -128,6 +129,78 @@
       $("imptxt").textContent =
         "Há " + state.localCount + " item(ns) salvo(s) só neste aparelho.";
     $("note").hidden = !state.shared;
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var list = $("historyList");
+    list.innerHTML = "";
+    if (!history.length) {
+      var empty = document.createElement("p");
+      empty.className = "history-empty";
+      empty.textContent = "As compras arquivadas aparecerão aqui.";
+      list.appendChild(empty);
+      return;
+    }
+
+    var groups = [];
+    history.forEach(function (item) {
+      var date = new Date(item.purchasedAt);
+      var key = isFinite(date.getTime())
+        ? date.getFullYear() + "-" + date.getMonth() + "-" + date.getDate()
+        : "unknown";
+      var group = groups[groups.length - 1];
+      if (!group || group.key !== key) {
+        group = { key: key, date: date, items: [], total: 0 };
+        groups.push(group);
+      }
+      group.items.push(item);
+      group.total += item.qty * item.price;
+    });
+
+    groups.forEach(function (group) {
+      var section = document.createElement("section");
+      section.className = "history-day";
+      var heading = document.createElement("div");
+      heading.className = "history-heading";
+      var dateLabel = document.createElement("h3");
+      dateLabel.textContent = isFinite(group.date.getTime())
+        ? group.date.toLocaleDateString("pt-BR", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })
+        : "Data desconhecida";
+      var total = document.createElement("strong");
+      total.textContent = brl.format(group.total);
+      heading.appendChild(dateLabel);
+      heading.appendChild(total);
+      section.appendChild(heading);
+
+      var ul = document.createElement("ul");
+      group.items.forEach(function (item) {
+        var li = document.createElement("li");
+        li.className = "history-row";
+        var detail = document.createElement("div");
+        var name = document.createElement("div");
+        name.className = "name";
+        name.textContent = item.name;
+        var quantity = document.createElement("div");
+        quantity.className = "detail";
+        quantity.textContent =
+          qtyFmt.format(item.qty) + " × " + brl.format(item.price);
+        detail.appendChild(name);
+        detail.appendChild(quantity);
+        var subtotal = document.createElement("strong");
+        subtotal.className = "history-subtotal";
+        subtotal.textContent = brl.format(item.qty * item.price);
+        li.appendChild(detail);
+        li.appendChild(subtotal);
+        ul.appendChild(li);
+      });
+      section.appendChild(ul);
+      list.appendChild(section);
+    });
   }
 
   function setStatus(s) {
@@ -135,8 +208,12 @@
     if (s === "live") {
       m.textContent = "Lista compartilhada";
       m.className = "mode live";
+      $("err").textContent = "";
     } else if (s === "lost") {
       m.textContent = "Conexão perdida";
+      m.className = "mode";
+    } else if (s === "local") {
+      m.textContent = "Só neste aparelho";
       m.className = "mode";
     }
   }
@@ -184,7 +261,7 @@
   };
 
   $("clearDone").onclick = function () {
-    ShoppingAPI.removeMany(
+    ShoppingAPI.archiveDone(
       items.filter(function (i) {
         return i.done;
       }),
@@ -204,7 +281,23 @@
     armed = false;
     b.textContent = "Limpar lista";
     resetForm();
-    ShoppingAPI.removeMany(items.slice());
+    var doneItems = items.filter(function (item) {
+      return item.done;
+    });
+    var todoItems = items.filter(function (item) {
+      return !item.done;
+    });
+    ShoppingAPI.archiveDone(doneItems).then(function () {
+      ShoppingAPI.removeMany(todoItems);
+    });
+  };
+  $("historyToggle").onclick = function () {
+    var panel = $("historyPanel");
+    panel.hidden = !panel.hidden;
+    $("historyToggle").setAttribute("aria-expanded", String(!panel.hidden));
+    $("historyToggle").textContent = panel.hidden
+      ? "Ver histórico"
+      : "Ocultar histórico";
   };
   $("impbtn").onclick = function () {
     ShoppingAPI.importLocal();
@@ -280,9 +373,10 @@
 
   /* ---------- início ---------- */
   ShoppingAPI.init({
-    change: function (list, st) {
+    change: function (list, st, past) {
       items = list;
       state = st;
+      history = past || [];
       render();
     },
     status: setStatus,

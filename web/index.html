@@ -61,9 +61,17 @@
         <button type="button" class="share" id="share">
           Compartilhar lista
         </button>
-        <button type="button" id="clearDone">Remover comprados</button>
+        <button type="button" id="clearDone">Arquivar comprados</button>
+        <button type="button" id="historyToggle" aria-expanded="false">
+          Ver histórico
+        </button>
         <button type="button" id="clearAll">Limpar lista</button>
       </div>
+
+      <section id="historyPanel" hidden aria-live="polite">
+        <h2>Histórico de compras</h2>
+        <div id="historyList"></div>
+      </section>
 
       <div class="box" id="box" hidden>
         <label for="sharetxt">Copie o texto e envie por onde preferir</label>
